@@ -1,134 +1,373 @@
-import React from 'react';
-import { Layers, Activity, CheckCircle2, RotateCcw, Bus, ShieldAlert, Navigation } from 'lucide-react';
+import React, { useMemo } from 'react';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+  AreaChart,
+  Area
+} from 'recharts';
+import {
+  Layers,
+  AlertTriangle,
+  CheckCircle2,
+  Percent,
+  ShieldCheck,
+  Sparkles,
+  BarChart3,
+  PieChart as PieChartIcon,
+  TrendingUp,
+  Lightbulb
+} from 'lucide-react';
+import { ISSUE_TYPES, ISSUE_PRIORITIES } from '../utils/mockData';
 
-export default function Analytics({ analyticsData, buses, onSelectIssue, issues }) {
-  if (!analyticsData) return null;
+const PRIORITY_COLORS = {
+  Low: '#0d9488',
+  Medium: '#2563eb',
+  High: '#d97706',
+  Critical: '#dc2626'
+};
 
-  const metricCardStyle = {
-    padding: '12px',
-    background: 'var(--bg-card)',
-    borderRadius: '6px',
-    border: '1px solid var(--border-color)',
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'space-between'
-  };
+function getWeekStartKey(isoString) {
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return null;
+  const utc = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const day = utc.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  utc.setUTCDate(utc.getUTCDate() + diffToMonday);
+  return utc.toISOString().slice(0, 10);
+}
 
-  const labelStyle = {
-    fontSize: '0.7rem',
-    color: 'var(--text-muted)',
-    textTransform: 'uppercase',
-    fontWeight: 700
-  };
+function formatWeekLabel(isoDate) {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+}
 
-  const valueStyle = {
-    fontSize: '1.25rem',
-    fontWeight: 800,
-    color: 'var(--text-primary)',
-    marginTop: '4px'
-  };
+export default function Analytics({ analyticsData, issues = [] }) {
+  const safeIssues = Array.isArray(issues) ? issues : [];
 
-  // Get active high-priority issues
-  const activeIssues = (issues || []).filter(i => 
-    i.status !== 'RESOLVED' && 
-    (i.priority === 'P1_IMMEDIATE' || i.priority === 'P2_HIGH')
-  ).slice(0, 5); // top 5
+  const typeChartData = useMemo(() => {
+    const counts = {};
+    ISSUE_TYPES.forEach((t) => {
+      counts[t] = 0;
+    });
+    safeIssues.forEach((issue) => {
+      if (counts[issue.type] !== undefined) {
+        counts[issue.type] += 1;
+      }
+    });
+    return ISSUE_TYPES.map((type) => ({
+      name: type,
+      count: counts[type]
+    }));
+  }, [safeIssues]);
+
+  const priorityChartData = useMemo(() => {
+    const counts = { Low: 0, Medium: 0, High: 0, Critical: 0 };
+    safeIssues.forEach((issue) => {
+      if (counts[issue.priority] !== undefined) {
+        counts[issue.priority] += 1;
+      }
+    });
+    const total = safeIssues.length;
+    return ISSUE_PRIORITIES.map((priority) => ({
+      name: priority,
+      value: counts[priority],
+      percentage: total ? Number(((counts[priority] / total) * 100).toFixed(1)) : 0
+    }));
+  }, [safeIssues]);
+
+  const timeSeriesData = useMemo(() => {
+    const buckets = new Map();
+    safeIssues.forEach((issue) => {
+      const weekKey = getWeekStartKey(issue.created_at);
+      if (!weekKey) return;
+      buckets.set(weekKey, (buckets.get(weekKey) || 0) + 1);
+    });
+    return Array.from(buckets.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([weekKey, count]) => ({
+        weekKey,
+        date: formatWeekLabel(weekKey),
+        count
+      }));
+  }, [safeIssues]);
+
+  const insights = useMemo(() => {
+    const total = safeIssues.length;
+    if (!total) return [];
+
+    const topType = [...typeChartData].sort((a, b) => b.count - a.count)[0];
+    const topTypePct = ((topType.count / total) * 100).toFixed(1);
+
+    const topPriority = [...priorityChartData].sort((a, b) => b.value - a.value)[0];
+
+    const resolvedCount = safeIssues.filter((i) => i.status === 'Resolved').length;
+    const activeCount = total - resolvedCount;
+    const resolutionPct = ((resolvedCount / total) * 100).toFixed(1);
+
+    const typeQuality = {};
+    safeIssues.forEach((issue) => {
+      if (!typeQuality[issue.type]) {
+        typeQuality[issue.type] = { sum: 0, count: 0 };
+      }
+      typeQuality[issue.type].sum += Number(issue.quality_score) || 0;
+      typeQuality[issue.type].count += 1;
+    });
+    const bestQualityType = Object.entries(typeQuality)
+      .map(([type, v]) => ({ type, avg: v.sum / v.count }))
+      .sort((a, b) => b.avg - a.avg)[0];
+
+    return [
+      {
+        label: 'Most Reported Issue Type',
+        value: `${topType.name} (${topType.count} issues, ${topTypePct}%)`
+      },
+      {
+        label: 'Most Common Priority',
+        value: `${topPriority.name} (${topPriority.value} issues, ${topPriority.percentage}%)`
+      },
+      {
+        label: 'Resolution Progress',
+        value: `${resolutionPct}% resolved (${resolvedCount} resolved, ${activeCount} active)`
+      },
+      {
+        label: 'Highest Average Quality Score',
+        value: `${bestQualityType.type} (${bestQualityType.avg.toFixed(1)}% avg)`
+      }
+    ];
+  }, [safeIssues, typeChartData, priorityChartData]);
+
+  if (!analyticsData || safeIssues.length === 0) {
+    return (
+      <div className="card" style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--text-muted)' }}>
+        No issue data available to render analytics.
+      </div>
+    );
+  }
 
   return (
-    <div style={{ padding: '0', display: 'flex', flexDirection: 'column', gap: '16px', height: '100%', overflowY: 'auto' }}>
-      
-      {/* SYSTEM OVERVIEW */}
-      <div className="glass-panel" style={{ padding: '16px', border: 'none', background: 'transparent' }}>
-        <h3 style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          System Overview
-        </h3>
-        
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-          <div style={metricCardStyle}>
-            <div style={labelStyle}>Persistent Issues</div>
-            <div style={valueStyle}>{analyticsData.total_issues}</div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* Six Compact Data Science Metric Cards */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+          gap: '12px'
+        }}
+      >
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            <Layers size={14} color="var(--accent-teal)" /> Total Issues
           </div>
-          
-          <div style={metricCardStyle}>
-            <div style={labelStyle}>Raw Events</div>
-            <div style={{...valueStyle, color: 'var(--text-muted)'}}>{analyticsData.total_events}</div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 800, marginTop: '4px' }}>
+            {analyticsData.total_issues}
           </div>
+        </div>
 
-          <div style={metricCardStyle}>
-            <div style={labelStyle}>Fusion Effic.</div>
-            <div style={{...valueStyle, color: 'var(--status-resolved)'}}>{analyticsData.duplicate_reduction_ratio}%</div>
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            <AlertTriangle size={14} color="var(--status-high)" /> Active Issues
           </div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 800, marginTop: '4px', color: 'var(--status-high)' }}>
+            {analyticsData.active_issues}
+          </div>
+        </div>
 
-          <div style={metricCardStyle}>
-            <div style={labelStyle}>Active Fleet</div>
-            <div style={{...valueStyle, color: 'var(--accent)'}}>{analyticsData.active_buses} / {buses ? buses.length : 0}</div>
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            <CheckCircle2 size={14} color="var(--status-resolved)" /> Resolved Issues
+          </div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 800, marginTop: '4px', color: 'var(--status-resolved)' }}>
+            {analyticsData.resolved_issues}
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            <Percent size={14} color="var(--accent-teal)" /> Resolution Rate
+          </div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 800, marginTop: '4px', color: 'var(--accent-teal)' }}>
+            {analyticsData.resolution_rate}%
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            <ShieldCheck size={14} color="var(--status-medium)" /> Avg Confidence
+          </div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 800, marginTop: '4px' }}>
+            {analyticsData.avg_confidence}%
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: '14px 16px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+            <Sparkles size={14} color="var(--accent-teal)" /> Avg Quality Score
+          </div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 800, marginTop: '4px' }}>
+            {analyticsData.avg_quality_score}%
           </div>
         </div>
       </div>
 
-      {/* NEEDS ATTENTION */}
-      <div className="glass-panel" style={{ padding: '16px', border: 'none', background: 'transparent', flex: 1 }}>
-        <h3 style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--status-high)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <ShieldAlert size={14} /> Needs Attention
+      {/* Charts Row: Issues by Type & Issues by Priority */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gap: '16px'
+        }}
+      >
+        {/* Issues by Type BarChart */}
+        <div className="card" style={{ padding: '16px' }}>
+          <h3 style={{ fontSize: '0.92rem', fontWeight: 700, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <BarChart3 size={16} color="var(--accent-teal)" /> Issues by Type
+          </h3>
+          <div style={{ width: '100%', height: '280px' }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={typeChartData} margin={{ top: 10, right: 16, left: 0, bottom: 32 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis
+                  dataKey="name"
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                  angle={-25}
+                  textAnchor="end"
+                  interval={0}
+                  height={65}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: '#475569' }}
+                  label={{ value: 'Issues', angle: -90, position: 'insideLeft', style: { fontSize: 11, fill: '#64748b' } }}
+                />
+                <Tooltip
+                  formatter={(value) => [value, 'Issues']}
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                />
+                <Bar dataKey="count" fill="#0d9488" radius={[6, 6, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Issues by Priority Donut Chart */}
+        <div className="card" style={{ padding: '16px' }}>
+          <h3 style={{ fontSize: '0.92rem', fontWeight: 700, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <PieChartIcon size={16} color="var(--accent-teal)" /> Issues by Priority
+          </h3>
+          <div style={{ width: '100%', height: '280px' }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={priorityChartData}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="45%"
+                  innerRadius={56}
+                  outerRadius={88}
+                  paddingAngle={2}
+                  isAnimationActive={false}
+                  label={({ name, percentage }) => `${name} (${percentage}%)`}
+                  labelLine={true}
+                >
+                  {priorityChartData.map((entry) => (
+                    <Cell key={entry.name} fill={PRIORITY_COLORS[entry.name] || '#64748b'} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value, name, props) => [`${value} (${props.payload.percentage}%)`, name]}
+                  contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+                />
+                <Legend
+                  verticalAlign="bottom"
+                  formatter={(value) => {
+                    const item = priorityChartData.find((p) => p.name === value);
+                    return `${value}: ${item ? item.value : 0} (${item ? item.percentage : 0}%)`;
+                  }}
+                  wrapperStyle={{ fontSize: '12px' }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* Issues Over Time AreaChart */}
+      <div className="card" style={{ padding: '16px' }}>
+        <h3 style={{ fontSize: '0.92rem', fontWeight: 700, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <TrendingUp size={16} color="var(--accent-teal)" /> Issues Over Time (Weekly)
         </h3>
-        
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {activeIssues.length > 0 ? activeIssues.map(issue => (
-            <div 
-              key={issue.id}
-              onClick={() => onSelectIssue && onSelectIssue(issue)}
+        <div style={{ width: '100%', height: '260px' }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={timeSeriesData} margin={{ top: 10, right: 20, left: 0, bottom: 8 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+              <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#475569' }} />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fontSize: 11, fill: '#475569' }}
+                label={{ value: 'Issues', angle: -90, position: 'insideLeft', style: { fontSize: 11, fill: '#64748b' } }}
+              />
+              <Tooltip
+                formatter={(value) => [value, 'Issues Logged']}
+                labelFormatter={(label) => `Week of ${label}`}
+                contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '12px' }}
+              />
+              <Area
+                type="monotone"
+                dataKey="count"
+                stroke="#0d9488"
+                strokeWidth={2.5}
+                fill="rgba(13, 148, 136, 0.16)"
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Dynamic Insights Section */}
+      <div className="card" style={{ padding: '16px' }}>
+        <h3 style={{ fontSize: '0.92rem', fontWeight: 700, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Lightbulb size={16} color="var(--accent-teal)" /> Key Data Insights
+        </h3>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '10px'
+          }}
+        >
+          {insights.map((item) => (
+            <div
+              key={item.label}
               style={{
-                background: 'var(--bg-card)',
+                background: '#f8fafc',
                 border: '1px solid var(--border-color)',
-                borderLeft: `3px solid ${issue.priority === 'P1_IMMEDIATE' ? 'var(--status-critical)' : 'var(--status-high)'}`,
-                borderRadius: '4px',
-                padding: '10px 12px',
-                cursor: 'pointer',
-                transition: 'background 0.2s ease'
+                borderLeft: '3px solid var(--accent-teal)',
+                borderRadius: '8px',
+                padding: '10px 12px'
               }}
-              onMouseOver={(e) => e.currentTarget.style.background = 'var(--bg-card-hover)'}
-              onMouseOut={(e) => e.currentTarget.style.background = 'var(--bg-card)'}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                <span style={{ fontSize: '0.65rem', fontWeight: 800, color: issue.priority === 'P1_IMMEDIATE' ? 'var(--status-critical)' : 'var(--status-high)' }}>
-                  {issue.priority === 'P1_IMMEDIATE' ? 'CRITICAL' : 'HIGH'}
-                </span>
-                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>#{issue.id}</span>
+              <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                {item.label}
               </div>
-              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                {issue.issue_type.replace('_', ' ').toUpperCase()}
-              </div>
-              <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Navigation size={10} /> {issue.road_segment}
-              </div>
-            </div>
-          )) : (
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontStyle: 'italic', padding: '8px' }}>
-              No critical active issues.
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* FLEET STATUS */}
-      <div className="glass-panel" style={{ padding: '16px', border: 'none', background: 'transparent' }}>
-        <h3 style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-secondary)', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Bus size={14} /> Fleet Status
-        </h3>
-        
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          {(buses || []).map(bus => (
-            <div key={bus.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 8px', background: 'var(--bg-card)', borderRadius: '4px', border: '1px solid var(--border-color)' }}>
-              <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'monospace' }}>{bus.id}</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: bus.status === 'active' ? 'var(--status-resolved)' : 'var(--text-muted)' }}></span>
-                <span style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textTransform: 'capitalize' }}>{bus.status}</span>
+              <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)', marginTop: '4px' }}>
+                {item.value}
               </div>
             </div>
           ))}
         </div>
       </div>
-
     </div>
   );
 }
