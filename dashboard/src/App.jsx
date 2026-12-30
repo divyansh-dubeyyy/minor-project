@@ -1,411 +1,264 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
+import { LayoutDashboard, BarChart3, Eye, RotateCcw } from 'lucide-react';
 
 import Header from './components/Header';
 import GISMap from './components/GISMap';
 import AlertPanel from './components/AlertPanel';
 import IssueDetailDrawer from './components/IssueDetailDrawer';
-import SimulationBar from './components/SimulationBar';
 import Analytics from './components/Analytics';
-import LifecycleManager from './components/LifecycleManager';
 
 import {
-  fetchIssues,
-  fetchEvents,
-  fetchBuses,
-  fetchAnalytics
+  getIssues,
+  updateIssueStatus,
+  resetSampleData
 } from './utils/api';
+import {
+  ISSUE_TYPES,
+  ISSUE_PRIORITIES,
+  computeAnalytics
+} from './utils/mockData';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
 
-  const [issues, setIssues] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [buses, setBuses] = useState([]);
-  const [analyticsData, setAnalyticsData] = useState(null);
-
-  const [selectedIssue, setSelectedIssue] = useState(null);
-  const [selectedEvent, setSelectedEvent] = useState(null);
+  // Single centralized source of truth for all components
+  const [issues, setIssues] = useState(() => getIssues());
+  const [selectedIssueId, setSelectedIssueId] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [focusTrigger, setFocusTrigger] = useState(0);
 
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
   const [filters, setFilters] = useState({
-    issueType: 'All',
-    severity: 'All',
-    status: 'All',
-    priority: 'All'
+    priority: 'All',
+    type: 'All'
   });
 
-  // Load dashboard data from backend
-  const loadData = useCallback(async () => {
-    try {
-      const [issueData, eventData, busData, statsData] =
-        await Promise.all([
-          fetchIssues(),
-          fetchEvents(),
-          fetchBuses(),
-          fetchAnalytics()
-        ]);
+  const analyticsData = useMemo(() => computeAnalytics(issues), [issues]);
 
-      setIssues(Array.isArray(issueData) ? issueData : []);
-      setEvents(Array.isArray(eventData) ? eventData : []);
-      setBuses(Array.isArray(busData) ? busData : []);
-      setAnalyticsData(statsData);
+  const selectedIssue = useMemo(
+    () => issues.find((i) => i.id === selectedIssueId) || null,
+    [issues, selectedIssueId]
+  );
 
-      setError('');
-    } catch (err) {
-      console.error('Nagar Netra data loading failed:', err);
-      setError(err.message || 'Unable to load dashboard data.');
-    } finally {
-      setLoading(false);
-    }
+  const handleSelectIssue = useCallback((issue) => {
+    setSelectedIssueId(issue ? issue.id : null);
+    setFocusTrigger((prev) => prev + 1);
   }, []);
 
-  useEffect(() => {
-    loadData();
+  const handleUpdateStatus = useCallback((id, status) => {
+    updateIssueStatus(id, status);
+    setIssues(getIssues());
+  }, []);
 
-    const timer = setInterval(loadData, 6000);
+  const handleResetData = useCallback(() => {
+    const restored = resetSampleData();
+    setIssues(restored);
+    setFilters({ priority: 'All', type: 'All' });
+    setSearchQuery('');
+  }, []);
 
-    return () => clearInterval(timer);
-  }, [loadData]);
-
-  // Issue selection
-  const handleSelectIssue = (issue) => {
-    setSelectedIssue(issue);
-    setSelectedEvent(null);
-  };
-
-  // Event selection
-  const handleSelectEvent = (event) => {
-    setSelectedEvent(event);
-    setSelectedIssue(null);
-  };
-
-  // Global search and filters
   const query = searchQuery.trim().toLowerCase();
 
-  const filteredIssues = issues.filter((issue) => {
-    const matchesSearch =
-      !query ||
-      String(issue.id ?? '').toLowerCase().includes(query) ||
-      String(issue.issue_type ?? '').toLowerCase().includes(query) ||
-      String(issue.road_segment ?? '').toLowerCase().includes(query);
+  const filteredIssues = useMemo(() => {
+    return issues.filter((issue) => {
+      const matchesSearch =
+        !query ||
+        issue.id.toLowerCase().includes(query) ||
+        issue.type.toLowerCase().includes(query) ||
+        issue.location.toLowerCase().includes(query) ||
+        issue.description.toLowerCase().includes(query);
 
-    const matchesType =
-      filters.issueType === 'All' ||
-      issue.issue_type === filters.issueType;
+      const matchesPriority =
+        filters.priority === 'All' || issue.priority === filters.priority;
 
-    const matchesSeverity =
-      filters.severity === 'All' ||
-      issue.severity === filters.severity;
+      const matchesType =
+        filters.type === 'All' || issue.type === filters.type;
 
-    const matchesStatus =
-      filters.status === 'All' ||
-      issue.status === filters.status;
-
-    const matchesPriority =
-      filters.priority === 'All' ||
-      issue.priority === filters.priority;
-
-    return (
-      matchesSearch &&
-      matchesType &&
-      matchesSeverity &&
-      matchesStatus &&
-      matchesPriority
-    );
-  });
-
-  const filteredEvents = events.filter((event) => {
-    if (!query) return true;
-
-    return (
-      String(event.bus_id ?? '').toLowerCase().includes(query) ||
-      String(event.event_type ?? '').toLowerCase().includes(query)
-    );
-  });
-
-  const filteredBuses = buses.filter((bus) => {
-    if (!query) return true;
-
-    return (
-      String(bus.id ?? '').toLowerCase().includes(query) ||
-      String(bus.route_name ?? '').toLowerCase().includes(query)
-    );
-  });
-
-  const statCardStyle = {
-    flex: 1,
-    padding: '16px',
-    minWidth: 0
-  };
+      return matchesSearch && matchesPriority && matchesType;
+    });
+  }, [issues, query, filters]);
 
   const renderDashboard = () => (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        flex: 1,
-        minHeight: 0,
-        gap: '14px'
-      }}
-    >
-      {/* Dashboard statistics */}
-      <div style={{ display: 'flex', gap: '12px', flexShrink: 0 }}>
-        <div className="glass-panel" style={statCardStyle}>
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, gap: '16px' }}>
+      {/* Three KPI Cards */}
+      <div className="kpi-grid">
+        <div className="card" style={{ padding: '16px' }}>
+          <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', fontWeight: 600 }}>
             Total Issues
           </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 800 }}>
-            {issues.length}
+          <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '4px', color: 'var(--text-primary)' }}>
+            {analyticsData.total_issues}
           </div>
         </div>
 
-        <div className="glass-panel" style={statCardStyle}>
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
-            Raw Detections
-          </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 800 }}>
-            {events.length}
-          </div>
-        </div>
-
-        <div className="glass-panel" style={statCardStyle}>
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
-            Fleet Buses
-          </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 800 }}>
-            {buses.length}
-          </div>
-        </div>
-
-        <div className="glass-panel" style={statCardStyle}>
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
+        <div className="card" style={{ padding: '16px' }}>
+          <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', fontWeight: 600 }}>
             Active Issues
           </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 800 }}>
-            {issues.filter(
-              issue => !['RESOLVED', 'CLOSED'].includes(issue.status)
-            ).length}
+          <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '4px', color: 'var(--status-high)' }}>
+            {analyticsData.active_issues}
+          </div>
+        </div>
+
+        <div className="card" style={{ padding: '16px' }}>
+          <div style={{ color: 'var(--text-secondary)', fontSize: '0.78rem', fontWeight: 600 }}>
+            Resolved Issues
+          </div>
+          <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '4px', color: 'var(--status-resolved)' }}>
+            {analyticsData.resolved_issues}
           </div>
         </div>
       </div>
 
-      {/* Map and intelligence feed */}
+      {/* Filters & Reset */}
       <div
+        className="card"
         style={{
+          padding: '12px 16px',
           display: 'flex',
-          flex: 1,
-          minHeight: '350px',
-          gap: '14px'
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px'
         }}
       >
-        <div
-          className="glass-panel"
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label htmlFor="priority-filter" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+              Priority
+            </label>
+            <select
+              id="priority-filter"
+              className="filter-select"
+              value={filters.priority}
+              onChange={(e) => setFilters({ ...filters, priority: e.target.value })}
+            >
+              <option value="All">All Priorities</option>
+              {ISSUE_PRIORITIES.map((p) => (
+                <option key={p} value={p}>{p}</option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <label htmlFor="type-filter" style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+              Issue Type
+            </label>
+            <select
+              id="type-filter"
+              className="filter-select"
+              value={filters.type}
+              onChange={(e) => setFilters({ ...filters, type: e.target.value })}
+            >
+              <option value="All">All Types</option>
+              {ISSUE_TYPES.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleResetData}
+          className="filter-select"
           style={{
-            flex: 1,
-            minWidth: 0,
-            position: 'relative',
-            overflow: 'hidden'
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            color: 'var(--accent-teal)',
+            borderColor: 'rgba(13, 148, 136, 0.35)',
+            fontWeight: 600
           }}
         >
+          <RotateCcw size={14} />
+          Reset Sample Data
+        </button>
+      </div>
+
+      {/* Map and Issue List */}
+      <div className="dashboard-split">
+        <div className="card map-card" style={{ overflow: 'hidden', minHeight: '380px' }}>
           <GISMap
             issues={filteredIssues}
-            events={filteredEvents}
-            buses={filteredBuses}
-            filters={filters}
-            setFilters={setFilters}
             onSelectIssue={handleSelectIssue}
-            onSelectEvent={handleSelectEvent}
             selectedIssue={selectedIssue}
-            selectedEvent={selectedEvent}
             focusTrigger={focusTrigger}
           />
         </div>
 
-        <div
-          style={{
-            width: '360px',
-            flexShrink: 0,
-            minHeight: 0
-          }}
-        >
+        <div style={{ minHeight: '380px' }}>
           <AlertPanel
             issues={filteredIssues}
-            events={filteredEvents}
             onSelectIssue={handleSelectIssue}
-            onSelectEvent={handleSelectEvent}
             selectedIssue={selectedIssue}
-            selectedEvent={selectedEvent}
           />
         </div>
-      </div>
-
-      {/* Simulation controls */}
-      <div className="glass-panel" style={{ padding: '10px', flexShrink: 0 }}>
-        <SimulationBar onRefresh={loadData} />
       </div>
     </div>
   );
 
   return (
-    <>
-      {/* Background */}
-      <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: -2,
-          backgroundImage: 'url(/bg.png)',
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          backgroundAttachment: 'fixed'
-        }}
-      />
-
-      <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          zIndex: -1,
-          background: 'rgba(0,0,0,0.4)'
-        }}
-      />
-
-      {/* Main application */}
-      <div
-        style={{
-          position: 'relative',
-          display: 'flex',
-          flexDirection: 'column',
-          height: '100vh',
-          width: '100%',
-          overflow: 'hidden',
-          padding: '16px',
-          gap: '14px',
-          boxSizing: 'border-box'
-        }}
-      >
-        {/* Header */}
-        <Header
-          onRefresh={loadData}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
-        />
-
-        {/* Navigation */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '8px',
-            flexShrink: 0
-          }}
-        >
-          {[
-            { id: 'dashboard', label: 'Dashboard' },
-            { id: 'analytics', label: 'Analytics' },
-            { id: 'lifecycle', label: 'Issue Lifecycle' }
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              style={{
-                padding: '9px 18px',
-                borderRadius: '8px',
-                border: '1px solid var(--glass-border)',
-                background:
-                  activeTab === tab.id
-                    ? 'var(--accent-green)'
-                    : 'var(--glass-bg)',
-                color:
-                  activeTab === tab.id
-                    ? '#000'
-                    : 'var(--text-primary)',
-                cursor: 'pointer',
-                fontWeight: 700,
-                fontSize: '0.78rem'
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
+    <div className="app-shell">
+      {/* Dark Navy Sidebar */}
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <div className="sidebar-logo">
+            <Eye size={18} />
+          </div>
+          <span className="sidebar-title">Nagar Netra</span>
         </div>
 
-        {/* Backend connection error */}
-        {error && (
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: '8px',
-              background: 'rgba(239,68,68,0.15)',
-              border: '1px solid rgba(239,68,68,0.4)',
-              color: '#fca5a5',
-              fontSize: '0.8rem',
-              flexShrink: 0
-            }}
+        <nav className="sidebar-nav" aria-label="Main navigation">
+          <button
+            className={`nav-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
+            onClick={() => setActiveTab('dashboard')}
           >
-            Backend connection error: {error}
-          </div>
-        )}
+            <LayoutDashboard size={17} />
+            Dashboard
+          </button>
 
-        {/* Loading indicator */}
-        {loading && (
-          <div style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-            Loading Nagar Netra data...
-          </div>
-        )}
+          <button
+            className={`nav-btn ${activeTab === 'analytics' ? 'active' : ''}`}
+            onClick={() => setActiveTab('analytics')}
+          >
+            <BarChart3 size={17} />
+            Analytics
+          </button>
+        </nav>
 
-        {/* Page content */}
+        <div className="sidebar-footer">
+          Phase 2 Dataset
+          <br />
+          Illustrative Sample Data
+          <br />
+          Indore, Madhya Pradesh
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <main className="main-area">
+        <Header searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
+
         {activeTab === 'dashboard' && renderDashboard()}
 
         {activeTab === 'analytics' && (
-          <div
-            className="glass-panel"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              padding: '16px',
-              overflow: 'auto'
-            }}
-          >
-            <Analytics
-              analyticsData={analyticsData}
-              buses={buses}
-              onSelectIssue={handleSelectIssue}
-              issues={filteredIssues}
-            />
-          </div>
+          <Analytics
+            analyticsData={analyticsData}
+            issues={issues}
+            onSelectIssue={handleSelectIssue}
+          />
         )}
+      </main>
 
-        {activeTab === 'lifecycle' && (
-          <div
-            className="glass-panel"
-            style={{
-              flex: 1,
-              minHeight: 0,
-              padding: '16px',
-              overflow: 'auto'
-            }}
-          >
-            <LifecycleManager
-              issues={filteredIssues}
-              onSelectIssue={handleSelectIssue}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Issue detail drawer */}
+      {/* Issue Detail Panel */}
       {selectedIssue && (
         <IssueDetailDrawer
-          issueId={selectedIssue.id}
-          onClose={() => setSelectedIssue(null)}
-          onIssueUpdated={loadData}
+          issue={selectedIssue}
+          onClose={() => setSelectedIssueId(null)}
+          onUpdateStatus={handleUpdateStatus}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -1,164 +1,274 @@
-# NAGAR NETRA — Evidence-Fused & Self-Verifying Urban Intelligence Grid
+# 1. Project Title
 
-> **Smart India Hackathon (SIH) 2026**  
-> **Problem Statement**: `SIH26124` — *AI-Powered Mobile Urban Intelligence Platform Using Public Transport Fleet*  
-> **Team**: `Code_Mantra` | **Category**: `Software` | **Theme**: `Smart Automation`  
+**Nagar Netra** — Urban Road & Infrastructure Issue Analytics (B.Tech Data Science Minor Project)
 
----
-
-## 📌 Executive Pitch
-
-> *"Turn every bus journey into continuous, evidence-backed urban intelligence."*
-
-Instead of installing tens of thousands of expensive, static CCTV poles throughout a city, **Nagar Netra** transforms existing municipal public transport buses into moving AI-powered urban sensors. 
-
-Buses traverse every major arterial road daily. Onboard edge AI analyzes video in real time, extracts urban events (potholes, missing/damaged signage, waterlogging, vehicle density, rash driving), synchronizes with GPS, motion context, and a Quality Gate, and transmits lightweight event metadata to a central GIS platform.
+> **Data Notice:** All 40 road issue records used in this project are **deterministic illustrative / synthetic sample data** centered around **Indore, Madhya Pradesh**. They are **not** real-world detections, and this project does **not** claim live YOLOv8 pothole detection or real municipal SLA performance.
 
 ---
 
-## 🚀 The Core Novelty & System Paradigm
+## 2. Abstract
 
-```
-  DETECT  ───►  VERIFY  ───►  TRACK  ───►  PRIORITIZE  ───►  REPAIR  ───►  RE-VERIFY
- (Bus A)       (Bus B)      (Issue #)      (Context)        (BBMP)        (Bus C)
-```
-
-Nagar Netra is **NOT** just another YOLO pothole detector or basic CCTV dashboard. 
-
-### 🌟 Central Novelty Statement
-> *"Instead of simply detecting problems, Nagar Netra turns repeated bus observations into verified, trackable physical infrastructure issues and follows them until autonomous re-verification."*
-
-### 10 System-Level Differentiators
-1. **Existing Fleet as a Distributed Mobile Sensor Network**: Zero new camera infrastructure; leverages existing front/rear bus cameras.
-2. **Multi-Bus Evidence Fusion**: Bus A + Bus B + Bus C observations merge into a single verified issue instead of duplicate alerts.
-3. **Persistent Physical Issue Model (`#1042`)**: Tracks location, road segment, first seen, latest observation, confirming buses, deterioration trend, and repair lifecycle.
-4. **Vision + GPS + IMU Fusion**: Combines visual features with geolocation and vibration/motion dynamics.
-5. **Road-Segment Map Matching**: Associates events with designated road corridors (e.g. `Outer Ring Road (R-17)`).
-6. **Severity & Deterioration Tracking**: Tracks physical defect expansion and recurrence frequency over time.
-7. **Quality-Aware Detection (Quality Gate)**: Down-weights frames with motion blur, low light, or weather occlusion.
-8. **Closed-Loop Repair Re-verification**: Municipalities mark repairs, but issues remain pending until future bus passes autonomously confirm that the road is smooth and fixed.
-9. **Event-Only Transmission & Store-and-Forward**: Transmits lightweight metadata + keyframes only, saving bandwidth and surviving connectivity dropouts with SQLite queuing.
-10. **Human-in-the-Loop & Active Learning**: Uncertain detections feed active learning pipelines for continuous model improvement.
+Nagar Netra is a focused B.Tech Data Science minor project for organizing, visualizing, and analyzing urban road and infrastructure issues such as potholes, garbage accumulation, waterlogging, broken streetlights, road damage, and faded road markings. The project combines two independent workflows built on the same deterministic 40-record illustrative dataset: (1) an interactive **React + Vite** dashboard with **MapLibre GL** GIS mapping and **Recharts** analytics backed by centralized in-memory state, and (2) a reproducible **Python / Jupyter Notebook** pipeline covering data cleaning, exploratory data analysis (EDA), geographic mapping, and **K-Means** spatial clustering.
 
 ---
 
-## 🏗️ System Architecture
+## 3. Introduction
 
-```
-+-------------------------------------------------------------------------------+
-|                       EXISTING PUBLIC TRANSPORT BUS FLEET                     |
-|                                                                               |
-|  [Front Camera] ──► YOLOv8 Defects & Density ──► Quality Gate (Blur/Light)    |
-|  [Rear Camera]  ──► Incident Tracker & ANPR   ──► Plate OCR & Tracking        |
-|  [GPS / IMU]    ──► Timestamp & Road-Segment Map Matching                     |
-|                                │                                              |
-|                                ▼                                              |
-|                    Resilient Offline SQLite Queue                             |
-|              (Store-and-Forward Cellular Sync / Auto-Retry)                   |
-+--------------------------------+----------------------------------------------+
-                                 │ HTTP Event Telemetry
-                                 ▼
-+-------------------------------------------------------------------------------+
-|                    CENTRAL FASTAPI & FUSION BACKEND                           |
-|                                                                               |
-|  1. Spatial Clustering (~35m radius) & Road-Segment Map Matching              |
-|  2. Multi-Bus Evidence Fusion Engine (Bus A + Bus B -> Issue #1042)           |
-|  3. Priority Engine (Severity + Recurrence + Persistence + Traffic Density)   |
-|  4. Closed-Loop Re-verification Engine (Verifies municipal repair on bus pass)|
-|  5. PostgreSQL / PostGIS (Spatial Indexing) + SQLite Zero-Setup Mode          |
-+--------------------------------+----------------------------------------------+
-                                 │ REST JSON & Geospatial APIs
-                                 ▼
-+-------------------------------------------------------------------------------+
-|                      NAGAR NETRA GIS COMMAND DASHBOARD                        |
-|                                                                               |
-|  - Interactive GIS Live Map (Clustered Persistent Issues & Fleet Telemetry)   |
-|  - Multi-Bus Evidence Inspection Drawer (Side-by-side verification photos)    |
-|  - Issue Lifecycle Kanban (Reported -> Assigned -> In Repair -> Re-verify)    |
-|  - Real-Time Nagar Netra KPIs (Bandwidth Reduction, Closure & Reopen Rates)  |
-|  - Interactive 4-Step SIH Live Demo Scenario Controller                       |
-+-------------------------------------------------------------------------------+
-```
+Urban road networks experience recurring surface and civic infrastructure issues. Even when issues are logged, scattered records make it hard to summarize category frequency, prioritize urgent defects, monitor resolution progress, and inspect spatial distribution. Nagar Netra provides a clean analytical interface and notebook workflow demonstrating how structured issue data can be validated, visualized, and explored using standard Data Science tools.
 
 ---
 
-## 🔄 Persistent Issue Lifecycle (`ISS-1042`)
+## 4. Problem Statement
 
-```
-Bus A detects defect ──► Issue #1042 Created (Observations: 1, Buses: [KA-101], Status: REPORTED)
-                                 │
-Bus B passes same spot ──► Evidence Fused (Observations: 2, Buses: [KA-101, KA-204], Priority: P1)
-                                 │
-Municipal Action ────────► Status: ASSIGNED ──► IN_REPAIR ──► REPAIRED_PENDING_REVERIFY
-                                 │
-Future Bus C passes ─────► AUTONOMOUS RE-VERIFICATION PASS:
-                                 ├── Defect Gone ──► Status: RESOLVED (Closed-Loop Verified)
-                                 └── Defect Persists ──► Status: REOPENED (Escalated to P1)
+Municipal and academic demonstrations often lack a clean, consistent, and reproducible structure for analyzing urban road issues:
+- Issue categories, priorities, and statuses may be logged inconsistently.
+- Missing or malformed coordinates and quality scores distort summaries.
+- Dashboard counts and analytical views can drift out of sync when data is duplicated across components.
+
+Nagar Netra addresses these problems with a unified schema, centralized state management in the frontend, and a reproducible CSV-to-Notebook analysis pipeline.
+
+---
+
+## 5. Objectives
+
+1. Define a clean, consistent schema for urban road issue records (`id`, `type`, `latitude`, `longitude`, `priority`, `status`, `confidence`, `quality_score`, `created_at`, `location`, `description`, `observations`).
+2. Maintain a single centralized state source in React so KPIs, filters, issue list, detail drawer, MapLibre markers, and Recharts analytics stay synchronized.
+3. Export the exact same 40-issue dataset to CSV for reproducible Python analysis.
+4. Perform data cleaning, validation, EDA, geographic visualization, and unsupervised K-Means clustering (`k=3`) in Jupyter.
+5. Clearly document dataset limitations and avoid unsupported real-world or predictive accuracy claims.
+
+---
+
+## 6. Scope
+
+- **Included:**
+  - Interactive React + Vite frontend (`Dashboard` and `Analytics` tabs).
+  - MapLibre GL map centered on Indore, Madhya Pradesh.
+  - Recharts visualizations (BarChart, Donut PieChart, AreaChart) and dynamic insights.
+  - Editable issue status (`Active` / `Resolved`) with `Reset Sample Data`.
+  - Reproducible CSV dataset (`data/nagar_netra_issues.csv`).
+  - Jupyter notebook (`notebooks/nagar_netra_analysis.ipynb`) with EDA and K-Means clustering.
+- **Out of Scope (Not Claimed):**
+  - Live backend API / database integration in the active frontend.
+  - Live YOLOv8 computer vision or automated pothole detection.
+  - Real-world municipal deployment or supervised risk-prediction accuracy.
+
+---
+
+## 7. Technologies Used
+
+| Layer | Technologies |
+| --- | --- |
+| Frontend | React 18, Vite 5, JavaScript (ES Modules), Lucide Icons |
+| GIS Mapping | MapLibre GL JS (OpenStreetMap raster tiles) |
+| Data Visualization (Web) | Recharts 2 |
+| Data Format | CSV (`data/nagar_netra_issues.csv`) |
+| Data Science Notebook | Python 3, Jupyter Notebook, pandas, NumPy, Matplotlib, Seaborn, scikit-learn |
+
+---
+
+## 8. System Architecture
+
+The Python analysis workflow and the React frontend are **two separate flows** operating on the same deterministic illustrative dataset. The Jupyter notebook does **not** automatically feed data into the React frontend.
+
+```mermaid
+flowchart TD
+    subgraph DS["Python Data Analysis Flow"]
+        A["Illustrative Dataset (40 issues)"] --> B["CSV Export (data/nagar_netra_issues.csv)"]
+        B --> C["Python Data Analysis (Jupyter Notebook)"]
+        C --> D["Data Cleaning and EDA"]
+        D --> E["Geographic Clustering (K-Means, k=3)"]
+    end
+
+    subgraph FE["Frontend Dashboard Flow"]
+        F["Sample Dataset (dashboard/src/utils/mockData.js)"] --> G["Centralized React State (App.jsx + api.js)"]
+        G --> H["Dashboard and MapLibre GIS Map"]
+        G --> I["Recharts Analytics & Insights"]
+    end
 ```
 
 ---
 
-## 🚦 Quick Start Guide
+## 9. Dataset Description
 
-### 1. Backend Service (`backend/`)
-```bash
-cd backend
-python -m venv venv
-# On Windows: venv\Scripts\activate
-pip install -r requirements.txt
-python seed_data.py          # Seeds 4-bus fleet and multi-bus persistent issue scenarios
-python main.py               # Starts FastAPI on http://localhost:8000
-```
+- **File:** `data/nagar_netra_issues.csv` (exported directly from `dashboard/src/utils/mockData.js`).
+- **Nature:** **Illustrative / synthetic sample data** (not real-world detections).
+- **Records:** Exactly **40** unique issues (`NN-001` through `NN-040`).
+- **Geographic Area:** Plausible coordinates around **Indore, Madhya Pradesh** (`latitude` ~22.67–22.77, `longitude` ~75.81–75.92).
+- **Categories (`type`):** `Pothole`, `Garbage`, `Waterlogging`, `Broken Streetlight`, `Road Damage`, `Faded Road Marking`.
+- **Priorities (`priority`):** `Low`, `Medium`, `High`, `Critical`.
+- **Statuses (`status`):** `Active`, `Resolved`.
+- **Scores:** Numeric `confidence` (`68–98`) and `quality_score` (`62–97`).
+- **Time Range:** Deterministic `created_at` timestamps spread across ~6 weeks.
+- **Observations:** 2–4 unique observation entries per issue stored as JSON in the `observations` column (`observations_count` holds the count).
 
-### 2. GIS Dashboard (`dashboard/`)
+---
+
+## 10. Methodology
+
+1. **Dataset Construction:** Generate 40 deterministic issues with validated schema and unique coordinates.
+2. **Centralized State:** Store and mutate issues only through `dashboard/src/utils/api.js` and React state in `App.jsx`.
+3. **CSV Export:** Export the exact `INITIAL_ISSUES` array to `data/nagar_netra_issues.csv` using Node.js.
+4. **Cleaning & Validation:** Verify completeness, uniqueness, coordinate bounds, categorical normalization, datetime parsing, and numeric ranges in Python.
+5. **EDA & Visualization:** Explore distributions using both Recharts (web) and Matplotlib/Seaborn (notebook).
+6. **Unsupervised Clustering:** Standardize coordinates and apply K-Means (`k=3`, `random_state=42`) to group nearby points spatially.
+
+---
+
+## 11. Data Cleaning
+
+In `notebooks/nagar_netra_analysis.ipynb`, cleaning and validation check:
+- Missing values per column (`df.isnull().sum()`).
+- Duplicate issue IDs (`df["id"].duplicated().sum()`).
+- Indore geographic bounding box (`latitude` in `[22.6, 22.9]`, `longitude` in `[75.7, 76.0]`).
+- Whitespace trimming on categorical columns (`type`, `priority`, `status`).
+- Parsing `created_at` to timezone-aware UTC `datetime`.
+- Range checks for `confidence` and `quality_score` (`0–100`).
+- Verification of `observations` count per issue (`2–4`).
+
+---
+
+## 12. Exploratory Data Analysis
+
+The notebook generates the following visualizations from `data/nagar_netra_issues.csv`:
+- **Issues by Type** (bar chart across all 6 categories).
+- **Issues by Priority** (bar chart ordered `Low`, `Medium`, `High`, `Critical`).
+- **Issues by Status** (bar chart for `Active` vs `Resolved`).
+- **Issues Over Time** (weekly resampled time-series line/area plot).
+- **Confidence Score Distribution** (histogram with KDE).
+- **Quality Score Distribution** (histogram with KDE).
+
+---
+
+## 13. Geographic Analysis
+
+Both the MapLibre GL dashboard map and the notebook scatter plot display all 40 issue coordinates around Indore, Madhya Pradesh.
+- In the dashboard, markers are color-coded by priority (`Critical` red, `High` amber, `Medium` blue, `Low` teal) and switch to emerald (`✓`) when marked `Resolved`.
+- In the notebook, points are plotted by `longitude` (X) and `latitude` (Y) and colored by `priority`.
+
+---
+
+## 14. K-Means Clustering
+
+- **Features:** `latitude` and `longitude`.
+- **Preprocessing:** `StandardScaler` so both dimensions contribute equally to Euclidean distance.
+- **Model:** `KMeans(n_clusters=3, random_state=42, n_init=10)`.
+- **Evaluation:** Within-cluster **inertia** and **silhouette score**.
+- **Environment Note:** `LOKY_MAX_CPU_COUNT` is set via `os.environ.setdefault(...)` before importing `scikit-learn` to avoid the Windows `joblib`/`loky` physical-core detection `UserWarning`.
+- **Interpretation:** Clusters represent spatial proximity of sample points only — **not** actual road risk or defect causality.
+
+---
+
+## 15. Dashboard Features
+
+- **Dark navy sidebar** with exactly two tabs: **Dashboard** and **Analytics**.
+- **Header:** Project title (`Nagar Netra`), visible **`Illustrative Sample Data`** badge, and search bar.
+- **Three KPI Cards:** `Total Issues`, `Active Issues`, `Resolved Issues`.
+- **Filters & Reset:** Priority filter, Issue Type filter, and `Reset Sample Data` button.
+- **Interactive MapLibre Map:** Zoom/recenter controls and clickable issue markers that reflect live `Active`/`Resolved` status.
+- **Issue List & Detail Drawer:** Click any issue to inspect metadata, observations, and change its status (`Active` ↔ `Resolved`), immediately updating KPIs, markers, list, and analytics.
+- **Analytics Tab (Recharts):** Six metric cards (`Total Issues`, `Active Issues`, `Resolved Issues`, `Resolution Rate`, `Avg Confidence`, `Avg Quality Score`), **Issues by Type** (`BarChart`), **Issues by Priority** (`PieChart` donut), **Issues Over Time** (`AreaChart`), and dynamic **Key Data Insights**.
+
+---
+
+## 16. Results and Observations
+
+On the initial illustrative 40-issue dataset:
+- **Total Issues:** `40`
+- **Active Issues:** `26`
+- **Resolved Issues:** `14` (`35.0%` resolution rate)
+- **Unique Indore Coordinates:** `40` (no duplicate IDs, zero missing values, zero `NaN` scores)
+- **Observations per Issue:** `2–4` unique entries each
+- Changing any single `Active` issue to `Resolved` updates counts to `25 Active / 15 Resolved` across Dashboard, Map, List, Detail Drawer, and Analytics while keeping `Total = 40`.
+- `Reset Sample Data` restores all 40 issues to their original state.
+
+*(Because these records are synthetic, these figures demonstrate software and analytical correctness rather than real-world urban conditions.)*
+
+---
+
+## 17. Limitations
+
+- **Illustrative Data Only:** 40 synthetic records cannot represent real urban road defect distributions or frequencies.
+- **No Real-World Risk Labels:** No supervised classification model is trained and no predictive accuracy is claimed.
+- **In-Memory Frontend State:** Status edits reset when the browser page is refreshed (no persistent database connected).
+- **Spatial Clustering Caveat:** K-Means groups coordinates by Euclidean proximity, ignoring road network topology, traffic volume, and actual severity.
+
+---
+
+## 18. Future Scope
+
+- Collect verified, real-world municipal road issue data with consistent GPS logging.
+- Evaluate optimal `k` using elbow and silhouette analysis on larger real datasets.
+- Add persistent database storage (e.g., PostgreSQL/PostGIS) when real deployment is needed.
+- Analyze historical resolution times and SLA compliance once verified closure timestamps exist.
+
+---
+
+## 19. Installation and Execution
+
+### Frontend Dashboard
 ```bash
 cd dashboard
-cmd /c npm install
-cmd /c npm run dev           # Opens dashboard on http://localhost:5173
+npm install
+npm run dev
 ```
-
-### 3. Edge-AI Service (`edge-ai/`)
+Production build:
 ```bash
-cd edge-ai
-pip install -r requirements.txt
-python sample_generator.py    # Generates synthetic road video + GPS trace
-python main.py                # Runs edge detection with Quality Gate & emitter
+cd dashboard
+npm run build
+```
+
+### Jupyter Notebook
+```bash
+pip install pandas numpy matplotlib seaborn scikit-learn jupyter
+jupyter notebook notebooks/nagar_netra_analysis.ipynb
+```
+Run **from the project root** (`minor-project/`). The notebook also falls back to `../data/nagar_netra_issues.csv` if launched inside `notebooks/`.
+
+---
+
+## 20. Project Structure
+
+```text
+minor-project/
+├── dashboard/                     # Active V1 React + Vite frontend
+│   ├── public/favicon.svg
+│   ├── src/
+│   │   ├── App.jsx                # Single React state source of truth
+│   │   ├── index.css              # Light workspace, navy sidebar, teal accent
+│   │   ├── main.jsx
+│   │   ├── components/
+│   │   │   ├── AlertPanel.jsx     # Issue list
+│   │   │   ├── Analytics.jsx      # Recharts analytics & dynamic insights
+│   │   │   ├── GISMap.jsx         # MapLibre GL map (Indore)
+│   │   │   ├── Header.jsx         # Title, search, sample data badge
+│   │   │   └── IssueDetailDrawer.jsx  # Detail panel with status dropdown
+│   │   └── utils/
+│   │       ├── api.js             # Centralized in-memory state helpers
+│   │       └── mockData.js        # 40 deterministic illustrative issues
+│   ├── index.html
+│   ├── package.json
+│   └── package-lock.json
+├── data/
+│   └── nagar_netra_issues.csv     # Exact CSV export of the 40 sample issues
+├── notebooks/
+│   └── nagar_netra_analysis.ipynb # EDA, geographic plot, K-Means clustering
+├── docs/
+│   ├── architecture.md
+│   └── viva_questions.md          # 50 viva Q&A pairs
+├── backend/                       # Existing legacy folder (not used by active V1 frontend)
+├── edge-ai/                       # Existing legacy folder (not used by active V1 frontend)
+└── README.md
 ```
 
 ---
 
-## 🎯 4-Step SIH Live Presentation Demo Flow
+## 21. References
 
-The GIS dashboard includes a dedicated **SIH LIVE DEMO** toolbar:
-
-1. **Step 1: Bus A Detects**: Bus KA-101 detects a new pothole on *Outer Ring Road (R-17)*. An issue `#ISS-1042` appears in **Reported** status.
-2. **Step 2: Bus B Fuses**: Bus KA-204 traverses the same coordinates. System fuses the observation into `#ISS-1042`, shows 2 confirming buses, and escalates priority to **P1 Immediate**.
-3. **Step 3: Municipality Marks Repaired**: Authority logs repair; status transitions to **Repaired (Pending Re-verify)**.
-4. **Step 4: Future Bus Pass**:
-   - **Scenario 4A (Clean Road)**: Bus KA-308 scans coordinates. Defect absent -> Auto-transitions to **RESOLVED (Self-Verified)**.
-   - **Scenario 4B (Persistent Defect)**: Bus KA-308 scans coordinates. Defect detected -> Auto-transitions to **REOPENED / ESCALATED**.
-
----
-
-## ❓ Critical Judge Q&A Guide
-
-**Q1: Isn't this just YOLO?**  
-> *"YOLO is an off-the-shelf detection model; we do not claim YOLO as our innovation. Our innovation is the intelligence layer around it: Quality-aware edge processing, road-segment map matching, multi-bus evidence fusion into persistent physical issues, priority ranking, and closed-loop repair re-verification."*
-
-**Q2: What happens if the AI makes a false positive?**  
-> *"Single detections are never treated as ground truth. Nagar Netra requires multi-bus temporal confirmation, quality gate filtering, and spatial clustering before an issue is escalated to critical priority."*
-
-**Q3: How does the system handle internet loss?**  
-> *"The edge device uses an offline SQLite queue with a store-and-forward engine. When cellular coverage drops in tunnels or dead zones, events queue locally and flush automatically upon reconnection."*
-
-**Q4: Why buses instead of drones or dedicated inspection vans?**  
-> *"Dedicated inspection vehicles are expensive and infrequent. Buses traverse entire city arterial networks multiple times every day, turning existing municipal transport into an ambient, zero-incremental-hardware sensing grid."*
-
-**Q5: What happens after repair?**  
-> *"Issues cannot simply be closed manually. Future bus passes autonomously scan the coordinates. If the defect is gone, it is marked Resolved; if it persists, it is automatically reopened and escalated."*
-
----
-
-## 👥 Team Code_Mantra (SIH 2026)
-*Nagar Netra — Evidence-Fused & Self-Verifying Urban Intelligence Grid*
-
+- React Documentation: https://react.dev/
+- Vite Documentation: https://vitejs.dev/
+- MapLibre GL JS Documentation: https://maplibre.org/maplibre-gl-js/docs/
+- Recharts Documentation: https://recharts.org/
+- pandas Documentation: https://pandas.pydata.org/docs/
+- scikit-learn KMeans & Silhouette Score: https://scikit-learn.org/stable/modules/clustering.html
+- Seaborn Documentation: https://seaborn.pydata.org/
